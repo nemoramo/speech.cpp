@@ -124,9 +124,9 @@ out {"type":"cancelled","id":"a"}
 - `end` of a recognition has `text` and `stop`: `complete`, or `model_limit` when it reached the most tokens the model
   writes or a loop of them that the model's guardrail keeps once, with the text written up to there. It also has:
   - `languages`, the tags of the languages the model heard in the order of the audio, where there are any (Qwen3-ASR);
-  - `segments` and `tokens` when the request set `timestamps`;
+  - `segments` and `tokens` when the request set `timestamps` (`tokens` is empty for segment-only models such as `dots.scribe-mini`);
   - `segments` with each one's `speaker`, a number from 0 or null, when it set `speakers`;
-  - `untimed`, why the model cannot time its text (Nemotron 3.5 Transcribe), and then neither `segments` nor `tokens`.
+  - `untimed`, why the model cannot time its text (Nemotron 3.5 Transcribe, or a truncated/out-of-bounds `dots.scribe-mini` output), in which case requested `segments` and `tokens` are empty arrays (`[]`).
 - `end` of an enhancement has `samples` (the number sent in its chunks, as many as its audio has at the rate it was
   enhanced at) and `stop` (`complete`).
 - A conversation sends a `chunk` for each frame of the model's, `frame_samples` of the model information at its
@@ -167,7 +167,7 @@ out {"type":"cancelled","id":"a"}
 - **ReazonSpeech**, **Parakeet**, **Haas** and **Nemotron 3.5 ASR Streaming** recognize a request's audio at once. A
   cancel takes effect before or after the encoder, or during the decoding. ReazonSpeech, Parakeet and Haas lose whole
   sentences of a stretch that holds several, so a request to them should be one utterance.
-- **Qwen3-ASR** recognizes up to 1200 s at once, and longer audio in parts. A cancel takes effect within a fraction of a
+- **Qwen3-ASR** recognizes up to 1200 s at once, and longer audio in parts for the standard catalog models (`dots.scribe-mini` handles up to 1200 s in one pass and refuses longer recordings). A cancel takes effect within a fraction of a
   second.
 - **Haru** hears and gives frames of 3,200 samples at 24 kHz, 133 ms. Its start runs the character card and the voice
   as a prompt before the first frame. A cancel takes effect at the next frame.

@@ -18,6 +18,8 @@ speech serve qwen3-asr-0.6b                                      # POST /v1/audi
 
 ## What it does
 
+These behaviors apply to the two Qwen3-ASR catalog models. For speaker labels and timestamps, see [dots.scribe-mini](#dotsscribe-mini).
+
 - It writes the text the official qwen-asr package writes, with greedy decoding.
 - It says which language it heard, or the forced one: in `languages` from the worker and `speech asr --format json`,
   and in `language` of the server's `verbose_json`. It gives none for audio without speech.
@@ -26,6 +28,70 @@ speech serve qwen3-asr-0.6b                                      # POST /v1/audi
 - It takes up to 1200 s at once, and longer audio in parts ([below](#long-audio)).
 
 Not supported: timestamps, which need a second model, Qwen3-ForcedAligner-0.6B; and qwen-asr's streaming.
+
+## dots.scribe-mini
+
+[Dots Studio's dots.scribe-mini](https://huggingface.co/dots-studio/dots.scribe-mini) transcribes English and
+Mandarin meetings with overlapping speaker turns and segment timestamps.
+
+**Single-pass 20-minute recipe (1,200 s / 22,000 output tokens).** One call keeps a single timeline and one set of
+speaker labels up to 20 minutes: at 1,200 s, the audio, two-second TM2S markers and prompt take 18,022 of the 81,920
+positions, leaving the full 22,000-token output budget. A longer recording is refused before decoding — split longer
+meetings into 20-minute segments (each segment restarts timestamps and speaker labels).
+
+Convert the [pinned release](https://huggingface.co/dots-studio/dots.scribe-mini/tree/4bff64777bedc9154346bfe188262676272f6906)
+and its two matching prompt files to F32, then quantize to **Q8_0 (2.33 GiB)** or **F16 (4.38 GiB)** with
+`speech quantize`. The converter checks the size and SHA-256 of every input file:
+
+```sh
+hf download dots-studio/dots.scribe-mini --revision 4bff64777bedc9154346bfe188262676272f6906 --local-dir mini-hf
+git clone https://github.com/studio-dots-ai/dots.scribe.git dots-scribe
+git -C dots-scribe checkout --detach eece12870cecc3bc68911c2dde66edd39a48ae8c
+
+uv run --project reference/qwen3-asr --frozen python reference/qwen3-asr/convert_tm2s.py \
+  mini-hf dots-scribe/src/dots_scribe/prompts dots.scribe-mini-F32.gguf
+
+speech quantize dots.scribe-mini-F32.gguf dots.scribe-mini-Q8_0.gguf --type q8_0   # 2.33 GiB
+speech quantize dots.scribe-mini-F32.gguf dots.scribe-mini-F16.gguf  --type f16    # 4.38 GiB
+
+# Run with native speaker turns and timestamps (json-antirep is the default)
+speech asr ./dots.scribe-mini-Q8_0.gguf --speakers --format json meeting_20m.wav
+```
+
+Keep the [license](https://huggingface.co/dots-studio/dots.scribe-mini/blob/4bff64777bedc9154346bfe188262676272f6906/LICENSE)
+and [attribution](https://huggingface.co/dots-studio/dots.scribe-mini/blob/4bff64777bedc9154346bfe188262676272f6906/ATTRIBUTION.md)
+with any redistributed weights and identify the conversion.
+
+### Options & constrained decoding
+
+`dots.scribe-mini` exposes `language` (checked against `en` and `zh`, does not steer the prompt), `timestamps`
+(segment-level alone; `speech_model_info_token_timestamps()` is `0` and HTTP `timestamp_granularities[]=word` is
+refused), `speakers`, `decoding`, and `speaker_count` (optional `0`–`99` speaker-count upper bound forced as a JSON
+prefix; `0` returns an empty transcript across all decoding modes). It does not take `prompt` or `draft`. With
+`--speakers` (or HTTP `diarized_json`) and `--timestamps` (or HTTP `verbose_json`), speech.cpp parses the TM2S JSON
+output into native timed segments (preserving joining separators so concatenated segments equal `text`) and speaker IDs
+(`0`, `1`, ... in order of first appearance). `speaker_count` acts as the declared upper bound (`0 <= speaker <
+speaker_count`, `speaker_count == 0` iff `segments == []`) so a meeting-level hint or upfront overestimate with fewer
+active speakers still retains valid native segments. If generation stops before closing the JSON object (exit status 3 /
+`model_limit`) or fails semantic checks (speaker range, first-appearance order, chronological start times, or exact
+audio duration `end_s <= audio_seconds`), completed segment text is returned with `untimed` set when timestamps or
+speakers were requested; raw JSON is never published as transcript text.
+
+`json-antirep` is enabled by default for TM2S models and runs natively without external grammar libraries:
+
+| `decoding` | Behavior |
+|---|---|
+| `json-antirep` (default) | Enforce ordered TM2S JSON (`0 <= speaker_count <= 99`, `speaker_count == 0` iff `segments == []`, `0 <= start_s < end_s`, non-empty non-whitespace decoded text, valid UTF-8 and surrogate escapes, no embedded NUL) and suppress intra-turn loops, duplicate-timestamp echoes and cross-segment repetition cycles. |
+| `json` | Enforce the ordered TM2S JSON schema without repetition suppression. |
+| `greedy` | Choose the highest scoring token without a schema. |
+
+The long-audio splitting below applies only to the standard Qwen3-ASR catalog models.
+
+### Verification
+
+Checked with `tm2s-constraint-check` (schema, parser, repetition guards and oracle `speaker_count` prefix), `tm2s-check`
+(short-audio hop-padded framing, 20-minute boundary and teacher-forced FP32 reference comparison on CPU and GPU), and
+public multi-speaker meeting clips in F16 and Q8_0.
 
 ## Long audio
 

@@ -11,11 +11,11 @@
 
 namespace qwen3_asr {
 
-/** The ids of a request's prompt, and where the audio's tokens begin among them. */
+/** The ids of a request's prompt, and the positions that hold audio. */
 struct PromptIds {
     std::vector<int32_t> ids;
-    /** The position of the first of the audio's tokens, which follow one another. */
-    int64_t audio_start = 0;
+    /** The prompt positions to replace with the encoder rows, in their original order. */
+    std::vector<size_t> audio_rows;
 };
 
 /**
@@ -37,7 +37,10 @@ public:
      * of general.languages, forced, or the language left to the model. A context that is not UTF-8 is refused naming
      * the option prompt.
      */
-    PromptIds ids(const std::string & context, std::optional<size_t> language, int64_t audio_tokens) const;
+    PromptIds ids(const std::string & context, std::optional<size_t> language, int64_t audio_tokens, int64_t frames = 0) const;
+
+    /** Whether this model interleaves audio and fixed two-second markers. */
+    bool tm2s() const { return tm2s_; }
 
     /** The model's languages, general.languages. */
     const std::vector<std::string> & languages() const { return languages_; }
@@ -46,6 +49,7 @@ private:
     const Tokenizer & tokenizer_;
     std::string before_context_, before_audio_, after_audio_, language_prefix_, asr_text_;
     int32_t audio_token_;
+    bool tm2s_;
     std::vector<std::string> languages_, names_;
 };
 

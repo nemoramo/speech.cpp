@@ -42,6 +42,7 @@ public:
 
 private:
     int sample_rate_, n_fft_, hop_, mels_, min_samples_;
+    bool tm2s_;
     float log_floor_, dynamic_range_, log_offset_, log_divisor_;
     std::vector<double> window_;
     /** The mel filterbank, [mels, n_fft / 2 + 1] row-major. */

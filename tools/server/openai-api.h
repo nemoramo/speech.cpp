@@ -93,7 +93,8 @@ struct TranscriptionRequest {
  * timestamp_granularities[]. Anything it cannot read throws an ApiError.
  */
 TranscriptionRequest read_transcription_request(bool multipart, const std::vector<FormPart> & parts, const std::string & model_name,
-                                                bool gives_times, bool tells_speakers, const std::vector<RequestOption> & defaults);
+                                                bool gives_times, bool gives_token_times, bool tells_speakers,
+                                                const std::vector<RequestOption> & defaults);
 
 /** An enhancement request, speech.cpp's own POST /v1/audio/enhancements, as read from its form, with the file's audio decoded. */
 struct EnhancementRequest {

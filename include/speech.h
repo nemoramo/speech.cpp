@@ -62,7 +62,7 @@ extern "C" {
  * version and a minor version of m or more. Version 4.0 is first released with speech.cpp 0.10.0, and a declaration
  * added since says the version that added it.
  */
-#define SPEECH_API_VERSION_MINOR 8
+#define SPEECH_API_VERSION_MINOR 9
 
 /** The SPEECH_API_VERSION_MAJOR the library was built with, for a caller that loads it at run time. */
 SPEECH_API int speech_api_version_major(void);
@@ -230,8 +230,8 @@ typedef enum speech_option {
      */
     SPEECH_OPT_MAX_SECONDS = 7,
     /**
-     * "timestamps", a boolean: whether a recognition's result carries its segments and its tokens with their times,
-     * false being neutral.
+     * "timestamps", a boolean: whether a recognition's result carries its segments with their times, and its tokens
+     * with their times where speech_model_info_token_timestamps() is 1; false is neutral.
      */
     SPEECH_OPT_TIMESTAMPS = 8,
     /**
@@ -242,9 +242,8 @@ typedef enum speech_option {
     SPEECH_OPT_PROMPT = 9,
     /**
      * "decoding", a string: how a recognition chooses its tokens from the model's outputs, one of the names the model
-     * takes (speech_model_info_option_choice()), compared with case: "beam", a beam search, or "greedy", the most
-     * likely token at each step, which takes less time and can write another text. Taken by a model that runs more
-     * than one; it has no neutral value.
+     * takes (speech_model_info_option_choice()), compared with case: for example "beam" or "greedy", or on TM2S models
+     * "json-antirep", "json", or "greedy". Taken by a model that runs more than one; it has no neutral value.
      */
     SPEECH_OPT_DECODING = 10,
     /**
@@ -487,8 +486,9 @@ typedef enum speech_option {
     /**
      * "speakers", a boolean: whether a recognition tells who speaks, false being neutral. Its segments then end where the
      * speaker changes and carry the speaker (speech_result_segment_speaker()), and its text leaves out the marks the
-     * model writes for them. A model that tells speakers by what it writes takes it: Nemotron 3.5 Transcribe, which asks
-     * with its model card's prompt for speaker tags and so takes no prompt beside it.
+     * model writes for them. Models that tell speakers by what they write take it: Nemotron 3.5 Transcribe, which asks
+     * with its model card's prompt for speaker tags and so takes no prompt beside it, and TM2S models (dots.scribe-mini),
+     * which write speaker turns directly in their JSON output.
      */
     SPEECH_OPT_SPEAKERS = 59,
     /**
@@ -635,7 +635,13 @@ typedef enum speech_option {
      * they are spoken, and a longer right context is more accurate. Setting it without chunk_size_ms is refused when the
      * request runs, but for a transcription of audio given a piece at a time, which always streams. Added in 4.8.
      */
-    SPEECH_OPT_RIGHT_CONTEXT_MS = 86
+    SPEECH_OPT_RIGHT_CONTEXT_MS = 86,
+    /**
+     * "speaker_count", an integer from 0 to 99: a speaker-count upper bound forced as a JSON prefix for models that
+     * predict a speaker count before their turns (TM2S / dots.scribe-mini). 0 returns an empty transcript across all
+     * decoding modes; without it the model predicts the count itself. Added in 4.9.
+     */
+    SPEECH_OPT_SPEAKER_COUNT = 87
 } speech_option;
 
 /** The type of an option's values, which names the setter that takes them. */
@@ -824,6 +830,12 @@ SPEECH_API int speech_model_info_sample_rate(const speech_model_info * info);
  * 0 for a model of another task.
  */
 SPEECH_API int speech_model_info_incremental(const speech_model_info * info);
+
+/**
+ * Whether a recognition model that takes timestamps reports token-level timestamps (1), or segment timestamps alone or
+ * no timestamps (0). Added in 4.9.
+ */
+SPEECH_API int speech_model_info_token_timestamps(const speech_model_info * info);
 
 /**
  * The number of languages the model speaks or recognizes; 0 for a detection, diarization or enhancement model, whose
@@ -1665,8 +1677,9 @@ SPEECH_API speech_status speech_result_segment(const speech_result * result, siz
 SPEECH_API int speech_result_segment_speaker(const speech_result * result, size_t index);
 
 /**
- * The number of tokens of a recognition that set timestamps; 0 without timestamps, where speech_result_untimed() says
- * why there are none, and for a synthesis.
+ * The number of tokens of a recognition that set timestamps on a model where speech_model_info_token_timestamps() is 1;
+ * 0 without timestamps, for models that time whole segments alone, where speech_result_untimed() says why there are
+ * none, and for a synthesis.
  */
 SPEECH_API size_t speech_result_token_count(const speech_result * result);
 

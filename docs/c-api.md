@@ -216,10 +216,11 @@ and link `speech.lib`. Inside this CMake project, link the target `speech` (shar
     repeats its audio on the same device;
   - for a detection, the regions as its segments, each with an empty text, and no result text;
   - for a diarization, the segments the same way, each with its speaker (`speech_result_segment_speaker()`);
-  - for a recognition, the text; its segments and tokens when the request set `timestamps`; its segments with their
-    speakers when it set `speakers`; why it has none (`speech_result_untimed()`) where the model cannot time its text;
-    and the languages it heard (`speech_result_language_count()`, `speech_result_language()`), none for a model that
-    names none, such as ReazonSpeech, Parakeet and Haas, and none for a cancelled request.
+  - for a recognition, the text; its segments — and its tokens where `speech_model_info_token_timestamps()` is `1` —
+    when the request set `timestamps`; its segments with their speakers when it set `speakers`; why it has none
+    (`speech_result_untimed()`) where the model cannot time its text; and the languages it heard
+    (`speech_result_language_count()`, `speech_result_language()`), none for a model that names none, such as
+    ReazonSpeech, Parakeet and Haas, and none for a cancelled request.
 - **Devices.** `speech_device_count()`, `speech_device_name()`, `speech_device_description()`,
   `speech_device_get_kind()` and `speech_device_memory()` list the CPU and the GPUs a model can run on.
 - **Logs.** `speech_log_set()` sends the library's messages and ggml's to a callback. Until it is called, warnings and
@@ -242,9 +243,9 @@ and link `speech.lib`. Inside this CMake project, link the target `speech` (shar
 - A text longer than `speech_model_info_max_text_tokens()` is `out_of_range`, option `text`.
 - Audio shorter than two of the model's mel frames (20 ms for ReazonSpeech, Parakeet and Haas) is `out_of_range`,
   option `audio`. Qwen3-ASR pads audio under 0.5 s, and Nemotron 3.5 ASR Streaming to a whole frame, so they take any.
-- A recognition stops at `model_limit` when it reaches the most tokens the model writes (4096 for Qwen3-ASR) or, for
-  Nemotron 3.5 Transcribe, when its text falls into a loop the model's guardrail keeps once, with the text written up to
-  there.
+- A recognition stops at `model_limit` when it reaches the most tokens the model writes (4096 for standard Qwen3-ASR,
+  22000 for `dots.scribe-mini`) or, for Nemotron 3.5 Transcribe, when its text falls into a loop the model's guardrail
+  keeps once, with the text written up to there.
 - Audio that comes out not finite, as from extreme option values, is never passed on: the request ends with
   `out_of_range` naming no option.
 - Nothing is cut short or moved to another device without the caller asking.
@@ -454,7 +455,7 @@ it concerns (an option's name, `text`, `audio`, `device`, `threads`, `name`, `pa
   may be read from any thread. Separate models are independent.
 - **Versions.** `speech_version()` gives the release the library was built from (`"0.20.0"`). `SPEECH_API_VERSION_MAJOR`
   and `SPEECH_API_VERSION_MINOR`, and `speech_api_version_major()` and `speech_api_version_minor()` for a caller that
-  loads the library at run time, give the API's version, 4.8. The major rises when a declaration changes in a way an
+  loads the library at run time, give the API's version, 4.9. The major rises when a declaration changes in a way an
   existing caller notices, and the minor when a function, an option or an enum value is added; the header says the
   version that added each. A program built against M.m runs against a library of the same major version and a minor
   version of m or more. The shared library's SOVERSION is the major version (`libspeech.4.dylib`, `libspeech.so.4`).
@@ -476,10 +477,10 @@ Each model takes some of them, with ranges and defaults from its file, and `spee
 | `original_text` | string | `""` | `irodori-tts-v5`, `irodori-tts-v5-mf`, `irodori-tts-v5-pdd4`, `irodori-tts-v5-pdd2` |
 | `codec_decoder` | string | `original` | `irodori-tts-v5-pdd4`, `irodori-tts-v5-pdd2` ([Irodori-TTS](models/irodori-tts.md#decoders)) |
 | `max_seconds` | float | none | Qwen3-TTS, Drama 3 (each chunk of a long text), Haru (a conversation) |
-| `timestamps` | bool | false | [ReazonSpeech](models/reazonspeech.md#options), [Parakeet](models/parakeet.md#options), [Haas](models/haas.md#options), [Nemotron 3.5 ASR Streaming](models/nemotron-asr-streaming.md#options), [Nemotron 3.5 Transcribe](models/nemotron-transcribe.md#options), [Cohere Transcribe](models/cohere-transcribe.md#options) |
+| `timestamps` | bool | false | [ReazonSpeech](models/reazonspeech.md#options), [Parakeet](models/parakeet.md#options), [Haas](models/haas.md#options), [Nemotron 3.5 ASR Streaming](models/nemotron-asr-streaming.md#options), [Nemotron 3.5 Transcribe](models/nemotron-transcribe.md#options), [Cohere Transcribe](models/cohere-transcribe.md#options), [Qwen3-ASR (`dots.scribe-mini`)](models/qwen3-asr.md#dotsscribe-mini) |
 | `prompt` | string | `""` | [Qwen3-ASR](models/qwen3-asr.md#options), [Nemotron 3.5 Transcribe](models/nemotron-transcribe.md#options) |
 | `draft` | string | `""` | [Qwen3-ASR](models/qwen3-asr.md#options) |
-| `decoding` | string | none | `reazonspeech-v2` ([ReazonSpeech](models/reazonspeech.md#options)) |
+| `decoding` | string | none | `reazonspeech-v2` ([ReazonSpeech](models/reazonspeech.md#options)), `dots.scribe-mini` ([Qwen3-ASR](models/qwen3-asr.md#dotsscribe-mini)) |
 | `decode_on_cpu` | bool | none | [ReazonSpeech](models/reazonspeech.md#options), [Parakeet](models/parakeet.md#options), [Haas](models/haas.md#options), [Nemotron 3.5 ASR Streaming](models/nemotron-asr-streaming.md#options) |
 | `experts_on_cpu` | bool | true | [Drama 3](models/drama3.md#devices-and-memory), [Nemotron 3.5 Transcribe](models/nemotron-transcribe.md#devices-and-memory), [Haru](models/haru.md#devices-and-memory) (`haru-122b-preview`) |
 | `do_sample`, `top_k`, `top_p`, `temperature`, `repetition_penalty` | bool, int, float, float, float | none | Qwen3-TTS; `top_k`, `top_p` and `temperature` also Drama 3 and Haru |
@@ -491,7 +492,7 @@ Each model takes some of them, with ranges and defaults from its file, and `spee
 | `threshold`, `min_speech_duration_ms`, `min_silence_duration_ms`, `speech_pad_ms`, `max_speech_duration_s` | float, int, int, int, float | none | [Silero VAD](models/silero-vad.md#options) |
 | `streaming_mode`, `spkcache_len`, `fifo_len`, `chunk_len`, `chunk_right_context`, `spkcache_update_period` | string, then int | none | [Nemotron 3 Diarization](models/nemotron-diarization.md#streaming-modes) |
 | `onset`, `offset`, `pad_onset`, `pad_offset`, `min_duration_on`, `min_duration_off` | float | none | [Nemotron 3 Diarization](models/nemotron-diarization.md#options) |
-| `speakers` | bool | false | [Nemotron 3.5 Transcribe](models/nemotron-transcribe.md#options) |
+| `speakers` | bool | false | [Nemotron 3.5 Transcribe](models/nemotron-transcribe.md#options), `dots.scribe-mini` ([Qwen3-ASR](models/qwen3-asr.md#dotsscribe-mini)) |
 | `keywords`, `keywords_alpha`, `keywords_guard` | string, float, bool | `""` for `keywords` | [Haas](models/haas.md#a-custom-vocabulary) |
 | `chunk_size_in_seconds`, `hop_length_portion`, `bwe` | float, float, int | none | [RE-USE](models/re-use.md#options) |
 | `persona`, `name`, `gender`, `backchannel`, `other_name`, `relationship`, `situation` | string | none | [Haru](models/haru.md#the-character-card): the fields of its character card, written in the request's language; `gender` and `backchannel` take the model's choices |
@@ -499,6 +500,7 @@ Each model takes some of them, with ranges and defaults from its file, and `spee
 | `chunk_size_ms` | int | none | [Nemotron 3.5 ASR Streaming](models/nemotron-asr-streaming.md#streaming), [Haas](models/haas.md#streaming) (Haas-ja-v1.5) |
 | `transcript_mode` | string | none | [Cohere Transcribe](models/cohere-transcribe.md#options), [Haas](models/haas.md#transcript-modes) |
 | `right_context_ms` | int | none | [Haas](models/haas.md#streaming) (Haas-ja-v1.5) |
+| `speaker_count` | int | none | `dots.scribe-mini` ([Qwen3-ASR](models/qwen3-asr.md#dotsscribe-mini)): speaker-count upper bound (0–99) forced as a JSON prefix (`0` returns an empty transcript) |
 
 - A value at an option's neutral value is accepted by every model. Any other value of an option a model does not take is
   `unsupported`. An option whose neutral value is "none" has none.

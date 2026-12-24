@@ -78,7 +78,7 @@ int check_library(void) {
                                      "backchannel", "other_name", "relationship", "situation", "guidance_scale", "eop_bias",
                                      "speak_first", "chunk_size_ms", "transcript_mode", "voice_caption",
                                      "cfg_scale_voice_caption", "cfg_min_t_voice_caption", "cfg_min_t_instructions", "cfg_scale_tag",
-                                     "cfg_min_t_tag", "original_text", "codec_decoder", "right_context_ms"};
+                                     "cfg_min_t_tag", "original_text", "codec_decoder", "right_context_ms", "speaker_count"};
     if (speech_option_count() != sizeof options / sizeof options[0]) {
         fprintf(stderr, "FAIL: the library knows %zu options\n", speech_option_count());
         return 1;

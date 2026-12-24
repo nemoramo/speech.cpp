@@ -90,7 +90,7 @@ speech info irodori-tts-mf
   lines come without color or spinner.
 - Speed is given as RTFx: the seconds of audio over the seconds they took, so larger is faster.
 - On Windows the command line is read as UTF-8, and stdin and stdout are binary.
-- `speech --version` prints the release and the C API's version: `speech.cpp 0.20.0, C API 4.8`.
+- `speech --version` prints the release and the C API's version: `speech.cpp 0.20.0, C API 4.9`.
 - On a terminal, a subcommand says on stderr when a later release is out, once it ends (`speech serve` as it starts):
   `speech: speech.cpp 0.20.1 is out (this is 0.20.0); run speech update to install it`. It asks github.com at most once a
   day, and only when stderr is a terminal, so scripts and programs that start `speech` never make the request. The
@@ -147,14 +147,14 @@ speech asr MODEL [options] AUDIO.wav...|-|--live
   --device NAME --threads N
   --add-voice NAME=FILE    add a voice from a voice file or a WAVE file, for a model with focus mode; repeatable
   -v                       also report the release, the sample rate and the model's languages, and each utterance
-  --language TAG --timestamps --prompt TEXT --decoding beam|greedy ... every request option
+  --language TAG --timestamps --prompt TEXT --decoding MODE ... every request option
 ```
 
 - Recognizes each WAVE file in the order given: 16-, 24- or 32-bit PCM or 32-bit float at any rate, with its channels
   averaged and resampled to the model's rate. Convert other formats first: `ffmpeg -i in.mp3 out.wav`.
 - `text` writes one line per file. With `--timestamps` it writes one line per segment instead,
   `FILE<TAB>START<TAB>END<TAB>TEXT`, with the times in seconds and three decimals. With `--speakers`, for a model that
-  tells who speaks (Nemotron 3.5 Transcribe), the line is `FILE<TAB>START<TAB>END<TAB>SPEAKER<TAB>TEXT`, where `SPEAKER`
+  tells who speaks (Nemotron 3.5 Transcribe, `dots.scribe-mini`), the line is `FILE<TAB>START<TAB>END<TAB>SPEAKER<TAB>TEXT`, where `SPEAKER`
   is the model's number from 0, or `-` for words before it named one. Where the model cannot time its text, the line
   has empty times and the whole text, and stderr says why.
 - `json` writes `{"file":…,"text":…,"stop":…}` for each file, in the form of the worker's `end`

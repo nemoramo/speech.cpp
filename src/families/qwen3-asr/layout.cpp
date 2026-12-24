@@ -48,8 +48,9 @@ std::vector<int32_t> token_ids(const ModelFile & m, const std::string & key, siz
 
 /** Reads every key of the layout, checks the ones that must agree, and names the tensors they call for. */
 std::vector<TensorSpec> tensors(const ModelFile & m) {
-    check_model_keys(m, "recognition", "steers");
     const std::string p = "qwen3-asr.";
+    const bool tm2s = m.one_of(p + "variant", {"qwen3-asr", "tm2s"}) == "tm2s";
+    check_model_keys(m, "recognition", tm2s ? "checked" : "steers");
     // The parse compares the prefix and the names with what the model writes in ASCII, where its case mapping is Python's,
     // and a name with what normalize_language_name() makes of it: its first letter raised and the others lowered.
     const auto ascii = [](const std::string & s) { return std::all_of(s.begin(), s.end(), [](char c) { return (unsigned char) c < 0x80; }); };
@@ -111,7 +112,11 @@ std::vector<TensorSpec> tensors(const ModelFile & m) {
         require(std::any_of(added.begin(), added.end(), [&](int32_t id) { return tokens[(size_t) id] == token; }), m,
                 p + "prompt." + key + " is not one of the tokenizer's added tokens");
     }
-    require(!token_ids(m, p + "generation.eos_ids", tokens.size(), false).empty(), m, "qwen3-asr.generation.eos_ids is empty");
+    std::vector<int32_t> eos = token_ids(m, p + "generation.eos_ids", tokens.size(), false);
+    require(!eos.empty(), m, "qwen3-asr.generation.eos_ids is empty");
+    std::sort(eos.begin(), eos.end());
+    require(std::includes(special.begin(), special.end(), eos.begin(), eos.end()), m,
+            "qwen3-asr.generation.eos_ids holds an id that is not one of qwen3-asr.tokenizer.special_ids");
     require(m.size(p + "generation.max_new_tokens") < positions, m,
             "qwen3-asr.generation.max_new_tokens leaves the decoder no position for the prompt");
 
@@ -128,6 +133,7 @@ std::vector<TensorSpec> tensors(const ModelFile & m) {
                                  {"proj.2.weight", {d, h}, kMatrix},
                                  {"proj.2.bias", {h}, kF32},
                                  {"dec.token_embd", {h, vocab}, kMatrix}};
+    if (tm2s) t.push_back({"dec.output", {h, vocab}, kMatrix});
     for (int i = 1; i <= kConvLayers; i++) {
         if (i > 1) t.push_back({"enc.conv." + std::to_string(i) + ".weight", {k, k, channels, channels}, kConv});
         t.push_back({"enc.conv." + std::to_string(i) + ".bias", {channels}, kF32});
@@ -145,9 +151,16 @@ std::vector<TensorSpec> tensors(const ModelFile & m) {
 
 }  // namespace
 
-const Layout layout = {"qwen3-asr", 1,
-                       "convert it again with reference/qwen3-asr/convert.py, or download it again from its Hugging Face "
-                       "repository",
-                       tensors};
+bool is_tm2s(const ModelFile & m) {
+    return m.str("qwen3-asr.variant") == "tm2s";
+}
+
+const Layout layout = {"qwen3-asr", 2,
+                       "convert it again with reference/qwen3-asr/convert.py (or convert_tm2s.py for TM2S), or download it "
+                       "again from its Hugging Face repository",
+                       tensors,
+                       [](ModelFile & m) {
+                           if (m.layout_version() < 2) m.upgrade_str("qwen3-asr.variant", "qwen3-asr");
+                       }};
 
 }  // namespace qwen3_asr

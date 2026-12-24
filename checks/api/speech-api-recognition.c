@@ -157,7 +157,11 @@ static speech_status recognize(speech_model * model, const float * samples, size
                 else printf("  %8.2f %8.2f %s\n", start, end, piece);
             }
         }
-        ok = ok && (!timestamps || !strcmp(joined_tokens, *text)) && (timestamps || speech_result_token_count(result) == 0) &&
+        speech_model_info * minfo = NULL;
+        const int token_times = speech_model_get_info(model, &minfo) == SPEECH_OK && speech_model_info_token_timestamps(minfo);
+        speech_model_info_free(minfo);
+        ok = ok && (!timestamps || !token_times || !strcmp(joined_tokens, *text)) &&
+             ((timestamps && token_times) || speech_result_token_count(result) == 0) &&
              !strcmp(joined_segments, *text) && (length == 0 || speech_result_segment_count(result) > 0) &&
              speech_result_segment(result, speech_result_segment_count(result), NULL, NULL, NULL) == SPEECH_ERROR_INVALID_ARGUMENT &&
              (!asked.speakers || !strstr(*text, "<spk:"));

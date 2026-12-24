@@ -28,6 +28,9 @@ public:
     /** The text of `ids` without its special tokens, a character cut off at the end written as U+FFFD. */
     std::string decode(const std::vector<int32_t> & ids) const;
 
+    /** Raw BPE bytes for incremental constraints, including partial UTF-8. */
+    std::string piece(int32_t id) const { return bpe_.piece(id); }
+
     /** Whether `id` is a special token, which decoding drops. */
     bool special(int32_t id) const;
 

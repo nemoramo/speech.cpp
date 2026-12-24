@@ -183,6 +183,7 @@ const OptionName vocabulary[] = {
     {"original_text", SPEECH_TYPE_STRING},
     {"codec_decoder", SPEECH_TYPE_STRING},
     {"right_context_ms", SPEECH_TYPE_INT},
+    {"speaker_count", SPEECH_TYPE_INT},
 };
 constexpr size_t kOptions = sizeof vocabulary / sizeof vocabulary[0];
 

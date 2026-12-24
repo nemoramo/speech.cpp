@@ -189,13 +189,15 @@ Wav form_wav(const FormPart & file) {
 }  // namespace
 
 TranscriptionRequest read_transcription_request(bool multipart, const std::vector<FormPart> & parts, const std::string & model_name,
-                                                bool gives_times, bool tells_speakers, const std::vector<RequestOption> & defaults) {
+                                                bool gives_times, bool gives_token_times, bool tells_speakers,
+                                                const std::vector<RequestOption> & defaults) {
     if (!multipart) {
         throw ApiError{400, "The body is not multipart/form-data. Send the audio as the form's \"file\", as OpenAI's create transcription takes it.",
                        "", ""};
     }
     std::vector<std::string> known = {"file", "model", "language", "prompt", "response_format", "decoding", "transcript_mode", "voice",
-                                      "keywords_alpha", "keywords_guard", "chunk_size_ms", "right_context_ms", "noise_reduction", "chunking_strategy", "chunking_strategy[type]"};
+                                      "keywords_alpha", "keywords_guard", "chunk_size_ms", "right_context_ms", "speaker_count", "noise_reduction",
+                                      "chunking_strategy", "chunking_strategy[type]"};
     for (const VadMember & m : kServerVad) known.push_back(std::string("chunking_strategy[") + m.name + "]");
     std::string listed;
     for (const std::string & name : known) listed += name + ", ";
@@ -250,6 +252,10 @@ TranscriptionRequest read_transcription_request(bool multipart, const std::vecto
     }
     r.segments = granularities.empty() || std::find(granularities.begin(), granularities.end(), "segment") != granularities.end();
     r.words = std::find(granularities.begin(), granularities.end(), "word") != granularities.end();
+    if (r.words && gives_times && !gives_token_times) {
+        throw ApiError{400, model_name + " gives segment timestamps alone, not word timestamps; ask for \"segment\" or leave timestamp_granularities[] out.",
+                       "timestamp_granularities[]", "unsupported_value"};
+    }
     r.regions = chunking_strategy(field);
     if (r.format == "diarized_json" && tells_speakers) {
         if (r.regions) {
@@ -282,7 +288,7 @@ TranscriptionRequest read_transcription_request(bool multipart, const std::vecto
     // speech.cpp's own fields, read as the command line reads them: how a model that takes keywords boosts them, and
     // the chunk and the right context of a streaming model's stream.
     for (const speech_option option :
-         {SPEECH_OPT_KEYWORDS_ALPHA, SPEECH_OPT_KEYWORDS_GUARD, SPEECH_OPT_CHUNK_SIZE_MS, SPEECH_OPT_RIGHT_CONTEXT_MS}) {
+         {SPEECH_OPT_KEYWORDS_ALPHA, SPEECH_OPT_KEYWORDS_GUARD, SPEECH_OPT_CHUNK_SIZE_MS, SPEECH_OPT_RIGHT_CONTEXT_MS, SPEECH_OPT_SPEAKER_COUNT}) {
         const std::string name = speech_option_name(option);
         const FormPart * part = field(name);
         if (!part) continue;

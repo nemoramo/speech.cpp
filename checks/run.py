@@ -88,6 +88,8 @@ class Model:
         self.layout = keys["speech.layout"]
         # Whether a FastConformer model streams chunk by chunk, whose dumps are dump_streaming.py's.
         self.streaming = keys.get("fastconformer.encoder.attention") == "rel_pos_chunked"
+        # Whether a Qwen3-ASR model is a TM2S variant with an untied output head and two-second markers.
+        self.tm2s = keys.get("qwen3-asr.variant") == "tm2s"
         # Whether a FastConformer model decodes with a CTC head, whose check is fastconformer-ctc-check's.
         self.ctc = keys.get("fastconformer.decoder.kind") == "ctc"
         # Whether a FastConformer model's file holds a speaker network, whose dumps are dump_speaker.py's.
@@ -333,8 +335,63 @@ def drama3(model, devices, ctx):
     return runs
 
 
+def npy_shape(path):
+    """Read the tensor shape from a NumPy .npy header without loading its payload."""
+    import ast
+    with open(path, "rb") as f:
+        if f.read(6) != b"\x93NUMPY":
+            return None
+        major = f.read(2)[0]
+        hdr_len = struct.unpack("<H" if major == 1 else "<I", f.read(2 if major == 1 else 4))[0]
+        header = ast.literal_eval(f.read(hdr_len).decode("latin1"))
+        return tuple(header["shape"])
+
+
+def valid_tm2s_dump(folder, model):
+    meta_path = os.path.join(folder, "meta.json")
+    required = ("audio.npy", "prompt.npy", "mel.npy", "projected.npy", "embeddings.npy", "logits.npy")
+    if not os.path.isfile(meta_path) or not all(os.path.isfile(os.path.join(folder, name)) for name in required):
+        return False
+    with open(meta_path, encoding="utf-8") as f:
+        meta = json.load(f)
+    m = meta.get("model", {})
+    repo = m.get("repository", "")
+    if repo and not repo.startswith("https://"):
+        repo = "https://huggingface.co/" + repo
+    if meta.get("pinned") is not True or repo != model.repository or m.get("revision") != model.revision:
+        return False
+    shapes = {name: npy_shape(os.path.join(folder, name)) for name in required}
+    if any(s is None for s in shapes.values()):
+        return False
+    return (
+        shapes["audio.npy"] == (meta.get("samples"),)
+        and shapes["prompt.npy"] == (meta.get("prompt_tokens"),)
+        and len(shapes["mel.npy"]) == 2 and shapes["mel.npy"][0] == meta.get("frames")
+        and len(shapes["projected.npy"]) == 2 and shapes["projected.npy"][0] == meta.get("audio_tokens")
+        and len(shapes["embeddings.npy"]) == 2 and shapes["embeddings.npy"][0] == meta.get("prompt_tokens")
+        and len(shapes["logits.npy"]) == 2 and shapes["logits.npy"][0] == meta.get("logit_steps", 8) == 8
+    )
+
+
 def qwen3_asr(model, devices, ctx):
     out = os.path.join(ctx.reference, "qwen3-asr", "out")
+    if model.tm2s:
+        runs = [Run("tm2s-constraint-check", [model.path], None, model.label())]
+        for device in devices:
+            runs.append(Run("tm2s-check", [model.path, device, "--mini-20min"], device, f"{model.label()} {device} boundary"))
+        tm2s_out = os.path.join(out, "tm2s")
+        cases = []
+        if os.path.isdir(tm2s_out):
+            for d in sorted(os.listdir(tm2s_out)):
+                folder = os.path.join(tm2s_out, d)
+                if os.path.isdir(folder) and valid_tm2s_dump(folder, model):
+                    cases.append(folder)
+        if not cases:
+            runs.append(missing("tm2s-check", model.label(), f"pinned numerical dump of {model.name} under {tm2s_out}"))
+        else:
+            for device in devices:
+                runs.append(Run("tm2s-check", [model.path, device] + cases, device, f"{model.label()} {device} reference"))
+        return runs
     absent = named_dumps("qwen3-asr", model, out)
     if absent:
         return [absent]

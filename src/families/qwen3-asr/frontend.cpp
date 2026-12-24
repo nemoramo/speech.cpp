@@ -5,6 +5,8 @@
 #include <complex>
 #include <string>
 
+#include "layout.h"
+
 namespace qwen3_asr {
 
 namespace {
@@ -25,6 +27,7 @@ Frontend::Frontend(const ModelFile & m)
       hop_((int) m.u32("qwen3-asr.frontend.hop_length")),
       mels_((int) m.u32("qwen3-asr.frontend.n_mels")),
       min_samples_((int) m.u32("qwen3-asr.audio.min_samples")),
+      tm2s_(is_tm2s(m)),
       log_floor_(m.f32("qwen3-asr.frontend.log_floor")),
       dynamic_range_(m.f32("qwen3-asr.frontend.dynamic_range")),
       log_offset_(m.f32("qwen3-asr.frontend.log_offset")),
@@ -42,6 +45,8 @@ Frontend::Frontend(const ModelFile & m)
 }
 
 int64_t Frontend::frames(size_t samples) const {
+    // TM2S follows the hop-padded serving contract: pad waveforms to whole 160-sample hops, yielding ceil(samples / hop) frames.
+    if (tm2s_) return ((int64_t) samples + hop_ - 1) / hop_;
     // The STFT gives one frame per hop and one more, which the extractor drops.
     return (int64_t) std::max(samples, (size_t) min_samples_) / hop_;
 }
@@ -55,7 +60,9 @@ std::vector<float> Frontend::normalize(std::vector<float> samples) {
 }
 
 std::vector<float> Frontend::features(const std::vector<float> & samples) const {
-    std::vector<float> x(std::max(samples.size(), (size_t) min_samples_), 0.0f);
+    const size_t min_len = tm2s_ ? (size_t) (n_fft_ / 2 + 1) : (size_t) min_samples_;
+    const size_t padded = tm2s_ ? (size_t) frames(samples.size()) * hop_ : samples.size();
+    std::vector<float> x(std::max(padded, min_len), 0.0f);
     std::copy(samples.begin(), samples.end(), x.begin());
 
     const int64_t frames = this->frames(samples.size()), n = (int64_t) x.size();

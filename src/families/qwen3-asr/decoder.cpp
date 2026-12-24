@@ -5,6 +5,7 @@
 #include <string>
 
 #include "graph.h"
+#include "layout.h"
 
 namespace qwen3_asr {
 
@@ -18,6 +19,7 @@ constexpr int kEmbeddingGraphSize = 8;
 Decoder::Decoder(const ModelFile & m, ggml_backend_t backend, ggml_type cache_type, Qwen3Readback readback,
                  std::optional<Qwen3Attention> attention)
     : m_(m),
+      output_(m.tensor(is_tm2s(m) ? "dec.output" : "dec.token_embd")),
       backend_(backend),
       stack_(m, backend, "dec", read_qwen3_shape(m, "qwen3-asr.decoder"), m.u32("qwen3-asr.decoder.max_position_embeddings"), cache_type,
              readback, kQwen3BlockRows, attention),
@@ -31,21 +33,29 @@ Decoder::~Decoder() {
 
 std::vector<float> Decoder::embeddings(const PromptIds & prompt, const std::vector<float> & audio) {
     const int64_t h = hidden(), n = (int64_t) prompt.ids.size(), audio_tokens = (int64_t) audio.size() / h;
-    if (prompt.audio_start + audio_tokens > n) throw std::logic_error("the audio does not fit the prompt's audio tokens");
-    std::vector<int32_t> text;
-    for (int64_t i = 0; i < n; i++) {
-        if (i < prompt.audio_start || i >= prompt.audio_start + audio_tokens) text.push_back(prompt.ids[(size_t) i]);
+    if (prompt.audio_rows.size() != (size_t) audio_tokens || audio.size() != (size_t) (h * audio_tokens)) {
+        throw std::logic_error("the audio rows do not match the prompt");
     }
+    std::vector<int32_t> text;
+    size_t row = 0;
+    for (size_t i = 0; i < prompt.ids.size(); ++i) {
+        if (row < prompt.audio_rows.size() && prompt.audio_rows[row] == i) ++row;
+        else text.push_back(prompt.ids[i]);
+    }
+    if (row != prompt.audio_rows.size()) throw std::logic_error("the prompt has invalid audio positions");
     Graph g(kEmbeddingGraphSize);
     ggml_tensor * rows = ggml_get_rows(g.ctx(), m_.tensor("dec.token_embd"), g.input(text, (int64_t) text.size()));
     g.output(rows);
     g.compute(backend_, allocr_);
     const std::vector<float> text_rows = Graph::read(rows);
     std::vector<float> out((size_t) (n * h));
-    const auto before = text_rows.begin() + (std::ptrdiff_t) (prompt.audio_start * h);
-    std::copy(text_rows.begin(), before, out.begin());
-    std::copy(audio.begin(), audio.end(), out.begin() + (std::ptrdiff_t) (prompt.audio_start * h));
-    std::copy(before, text_rows.end(), out.begin() + (std::ptrdiff_t) ((prompt.audio_start + audio_tokens) * h));
+    row = 0;
+    for (size_t i = 0; i < prompt.ids.size(); ++i) {
+        const bool acoustic = row < prompt.audio_rows.size() && prompt.audio_rows[row] == i;
+        const float * source = acoustic ? audio.data() + row * h : text_rows.data() + (i - row) * h;
+        std::copy_n(source, h, out.data() + i * h);
+        if (acoustic) ++row;
+    }
     return out;
 }
 
@@ -60,14 +70,14 @@ bool Decoder::prefill(const std::vector<float> & embeds, int64_t n, const std::f
                 const auto first = embeds.begin() + (std::ptrdiff_t) (from * h);
                 return g.input(std::vector<float>(first, first + (std::ptrdiff_t) (rows * h)), h, rows);
             },
-            from + count == n ? m_.tensor("dec.token_embd") : nullptr);
+            from + count == n ? output_ : nullptr);
         if (!keep_going(from + count)) return false;
     }
     return true;
 }
 
 void Decoder::step(int32_t id) {
-    stack_.step(id, m_.tensor("dec.token_embd"), m_.tensor("dec.token_embd"));
+    stack_.step(id, m_.tensor("dec.token_embd"), output_);
 }
 
 void Draft::follow(const std::vector<int32_t> & written) {
@@ -102,13 +112,15 @@ std::vector<int32_t> Draft::ahead(size_t count) const {
 }
 
 std::optional<Generation> Decoder::generate(const std::function<bool(size_t tokens)> & keep_going, Draft * draft,
-                                            std::vector<std::vector<float>> * seen) {
+                                            std::vector<std::vector<float>> * seen, Tm2sConstraint * constraint) {
     const bool picks = stack_.readback() == Qwen3Readback::Pick;
+    if (constraint && (draft || picks)) throw std::logic_error("TM2S constraints require logits and no draft");
     if (seen && picks) throw std::logic_error("a decoder that reads picks has no logits to give");
     const auto next = [&] {
         if (picks) return stack_.pick();
         const std::vector<float> & l = logits();
         if (seen) seen->push_back(l);
+        if (constraint) return constraint->pick(l, eos_);
         return (int32_t) (std::max_element(l.begin(), l.end()) - l.begin());
     };
     Generation out;
@@ -145,7 +157,7 @@ std::optional<Generation> Decoder::generate(const std::function<bool(size_t toke
         const int64_t past = stack_.n_past();
         std::vector<float> all;
         const std::vector<int32_t> picked =
-            stack_.verify(rows, m_.tensor("dec.token_embd"), m_.tensor("dec.token_embd"), seen ? &all : nullptr);
+            stack_.verify(rows, m_.tensor("dec.token_embd"), output_, seen ? &all : nullptr);
         size_t kept = 0;
         while (kept + 1 < rows.size() && picked[kept] == rows[kept + 1]) kept++;
         draft->checks++;

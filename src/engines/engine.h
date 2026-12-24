@@ -88,6 +88,8 @@ struct Lack {
  */
 struct FamilyInfo {
     bool incremental = false;
+    /** Whether a recognition model that takes timestamps reports segment times alone, without token/word times. */
+    bool segment_only_timestamps = false;
     std::vector<VoiceInfo> voices;
     /** The hash a voice file must carry, for a family that takes voice files. */
     std::string voice_codec;
@@ -131,11 +133,19 @@ private:
  */
 class RequestValues {
 public:
+    /** Original (pre-resampling) audio length and sample rate, when set by the caller. */
+    struct AudioSpan {
+        size_t samples = 0;
+        int sample_rate = 0;
+    };
+
     /** Sets an option's value, `given` where the request set it rather than the table's default or a drawn seed. */
     void set(speech_option option, OptionValue value, bool given) {
         values_[option] = std::move(value);
         if (given) given_.insert(option);
     }
+    void set_audio_span(size_t samples, int sample_rate) { audio_span_ = AudioSpan{samples, sample_rate}; }
+    const std::optional<AudioSpan> & audio_span() const { return audio_span_; }
     bool has(speech_option option) const { return values_.count(option) > 0; }
     /** Whether the request set the option, for a rule that refuses a value the rest of the request leaves unused. */
     bool given(speech_option option) const { return given_.count(option) > 0; }
@@ -153,6 +163,7 @@ private:
 
     std::map<speech_option, OptionValue> values_;
     std::set<speech_option> given_;
+    std::optional<AudioSpan> audio_span_;
 };
 
 /** What a request that runs passes to its caller and asks of it. */

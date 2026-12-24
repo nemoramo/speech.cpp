@@ -206,6 +206,7 @@ private:
             for (const auto & [file_name, file] : req.form.files) parts.push_back({file_name, file.content, file.filename, true});
             asked = openai::read_transcription_request(req.is_multipart_form_data(), parts, speech_model_info_name(info.get()),
                                                        speech_model_info_takes(info.get(), SPEECH_OPT_TIMESTAMPS),
+                                                       speech_model_info_token_timestamps(info.get()) != 0,
                                                        speech_model_info_takes(info.get(), SPEECH_OPT_SPEAKERS), served->defaults());
         } catch (const ApiError & e) {
             send_error(res, e);

@@ -7,11 +7,15 @@
 namespace qwen3_asr {
 
 /**
- * Layout 1 of a Qwen3-ASR model file, which reference/qwen3-asr/convert.py writes: the frontend's window and mel
+ * The Qwen3-ASR model file uses layout 1 for tied weights (convert.py) and layout 2 for TM2S with a separate
+ * output projection (convert_tm2s.py). Both layouts contain the frontend's window and mel
  * filterbank, the encoder's convolutions and layers, the projector, and the decoder with its tokenizer, every key of
  * qwen3-asr.* and speech.* that the family reads, and the tensors the keys call for.
  */
 extern const Layout layout;
+
+/** Whether `m` holds a TM2S model (separate output projection and two-second markers). */
+bool is_tm2s(const ModelFile & m);
 
 /**
  * The width and height of every convolution of the encoder, which pads by 1 on each side and has a stride of 2: the

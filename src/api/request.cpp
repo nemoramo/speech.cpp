@@ -249,7 +249,8 @@ RequestValues take(speech_request * request, speech_task task) {
  */
 template <typename Work>
 speech_status hear(speech_request * request, speech_task task, Work && work) {
-    const RequestValues values = take(request, task);
+    RequestValues values = take(request, task);
+    values.set_audio_span(request->audio.size(), request->sample_rate);
     auto result = std::make_unique<speech_result>();
     result->task = task;
     RequestRun run(*request, [](const float *, size_t, void *) { return 0; }, nullptr);

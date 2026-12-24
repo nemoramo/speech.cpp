@@ -9,6 +9,7 @@
 #include "ggml-backend.h"
 #include "model-file.h"
 #include "prompt.h"
+#include "tm2s.h"
 #include "qwen3-decoder.h"
 
 namespace qwen3_asr {
@@ -51,7 +52,7 @@ private:
 /**
  * Qwen3-ASR's decoder as transformers' Qwen3ASRForConditionalGeneration runs it under generate() with the checkpoint's
  * generation_config.json: the token embeddings of a prompt with the projector's output in the rows of the audio's
- * tokens, the shared Qwen3 stack (dec.*) with its output tied to the token embeddings, and greedy decoding, the first
+ * tokens, the shared Qwen3 stack (dec.*) with a tied or independent output, and greedy decoding, the first
  * of equal logits taken as torch.argmax() takes it, until one of qwen3-asr.generation.eos_ids or
  * qwen3-asr.generation.max_new_tokens tokens.
  */
@@ -101,10 +102,11 @@ public:
      * Decodes greedily from the prefill's logits. `keep_going` hears the number of tokens written after each but the
      * last, and false stops the decoding there, which then returns none. With a `draft`, a step feeds the token written
      * and the draft's next kDraftTokens tokens, keeps those its picks agree with and the pick after them, and rewinds
-     * the rest. `seen`, where given, gets the logits each token was picked from, of a decoder that reads logits.
+     * the rest. `seen`, where given, gets the unmodified logits of each step. A TM2S constraint needs
+     * logits and the model tokenizer, and cannot run with a draft.
      */
     std::optional<Generation> generate(const std::function<bool(size_t tokens)> & keep_going, Draft * draft = nullptr,
-                                       std::vector<std::vector<float>> * seen = nullptr);
+                                       std::vector<std::vector<float>> * seen = nullptr, Tm2sConstraint * constraint = nullptr);
 
     /** The positions a sequence with a prompt of `n` rows takes: the prompt and the most tokens the model writes. */
     int64_t positions(int64_t n) const { return n + max_new_tokens_; }
@@ -115,6 +117,7 @@ public:
 
 private:
     const ModelFile & m_;
+    ggml_tensor * output_;
     ggml_backend_t backend_;
     Qwen3Decoder stack_;
     int64_t max_new_tokens_;

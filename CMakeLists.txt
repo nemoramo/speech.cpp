@@ -77,6 +77,7 @@ add_library(speechcommon STATIC
     src/common/expert-placement.cpp
     src/common/sampling.cpp
     src/common/sentence-segments.cpp
+    src/common/text-join.cpp
     src/common/text-cuts.cpp
     src/common/python-round.cpp
     src/common/log.cpp
@@ -229,6 +230,8 @@ speech_family(qwen3-asr
     src/families/qwen3-asr/encoder.cpp
     src/families/qwen3-asr/tokenizer.cpp
     src/families/qwen3-asr/prompt.cpp
+    src/families/qwen3-asr/tm2s.cpp
+    src/families/qwen3-asr/tm2s-antirep.cpp
     src/families/qwen3-asr/decoder.cpp
     src/families/qwen3-asr/transcript.cpp
     src/families/qwen3-asr/split.cpp
@@ -652,6 +655,19 @@ target_link_libraries(kanaria-timing PRIVATE kanaria)
 add_executable(fastconformer-timing measure/fastconformer-timing.cpp)
 target_include_directories(fastconformer-timing PRIVATE checks tools/common)
 target_link_libraries(fastconformer-timing PRIVATE fastconformer)
+
+foreach(tm2s_tool
+    "tm2s-constraint-check;checks/qwen3-asr/tm2s-constraint-check.cpp"
+    "tm2s-check;checks/qwen3-asr/tm2s-check.cpp"
+    "tm2s-replay;measure/tm2s-replay.cpp"
+    "tm2s-timing;measure/tm2s-timing.cpp"
+)
+    list(GET tm2s_tool 0 _target)
+    list(GET tm2s_tool 1 _src)
+    add_executable(${_target} ${_src})
+    target_include_directories(${_target} PRIVATE checks tools/common)
+    target_link_libraries(${_target} PRIVATE qwen3asr)
+endforeach()
 
 add_executable(qwen3-asr-timing measure/qwen3-asr-timing.cpp tools/common/json-reader.cpp)
 target_include_directories(qwen3-asr-timing PRIVATE checks tools/common)

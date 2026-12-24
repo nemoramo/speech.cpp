@@ -172,8 +172,9 @@ A transcription request is a `multipart/form-data` form, as OpenAI's API takes i
 | `keywords[]` | for a model that takes them (Haas): a word or phrase it listens for and writes as given, one field each, with its readings after "=" (`Haas=ハース,ハウス`) and no line break ([models/haas.md](models/haas.md#a-custom-vocabulary)). `verbose_json` then has no segments, and a granularity is refused |
 | `keywords_alpha`, `keywords_guard` | speech.cpp's own: how strongly the keywords are boosted, and whether a change they make is guarded |
 | `response_format` | `json` (the default), which answers `{"text":"..."}`; `text`, the text alone as `text/plain`; `verbose_json` (below); or `diarized_json` ([below](#speakers)). `srt` and `vtt` are refused |
-| `timestamp_granularities[]` | `segment`, `word` or both, with `verbose_json`; a model that gives no times refuses it |
-| `decoding` | speech.cpp's own: `beam` (the default) or `greedy`, for a model that takes it (`reazonspeech-v2`) |
+| `timestamp_granularities[]` | `segment`, `word` or both, with `verbose_json`; a model that gives no times refuses it, and a segment-only model (`dots.scribe-mini`) refuses `word` |
+| `decoding` | speech.cpp's own: a decoding mode the model takes (e.g. `beam` or `greedy` for `reazonspeech-v2`; `json-antirep`, `json` or `greedy` for `dots.scribe-mini`) |
+| `speaker_count` | speech.cpp's own: speaker-count upper bound (0–99) forced as a JSON prefix for models that take it (`dots.scribe-mini`) |
 | `transcript_mode` | speech.cpp's own: `verbatim` (the default), or `clean` (Cohere Transcribe) or `intended` (Haas-ja-v1.5), without fillers and repetitions, for a model that takes it |
 | `voice` | speech.cpp's own: a voice of `--add-voice`, whose speaker a model with focus mode (Haas-ja-v1.5) follows ([models/haas.md](models/haas.md#focus-mode)) |
 | `chunk_size_ms`, `right_context_ms` | speech.cpp's own: the chunk a streaming model computes at a time (Nemotron 3.5 ASR Streaming), or for Haas-ja-v1.5 the chunk and the audio after it of a stream over the file, whose text is the one a live stream ends with ([models/haas.md](models/haas.md#streaming)) |
@@ -183,9 +184,10 @@ A transcription request is a `multipart/form-data` form, as OpenAI's API takes i
 - `verbose_json` answers `{"task":"transcribe","language":…,"duration":…,"text":…,"segments":[{"id":0,"start":…,"end":…,"text":…}]}`.
   `duration` is the file's length in seconds. `language` is the tag of the language Qwen3-ASR heard (`ja`, or `ja,en`
   for a long recording in several); a model that names none leaves it out. `segments` come from a model that gives
-  times (ReazonSpeech, Parakeet, Haas, Nemotron 3.5 ASR Streaming, Nemotron 3.5 Transcribe). The granularity `word`
-  adds `words`, `[{"word":…,"start":…,"end":…}]`, in which each Japanese or Chinese character is a word of its own. Where Nemotron 3.5
-  Transcribe cannot time its text, speech.cpp's own `untimed` says why, and there are neither. Members the recognizers
+  times (ReazonSpeech, Parakeet, Haas, Nemotron 3.5 ASR Streaming, Nemotron 3.5 Transcribe, `dots.scribe-mini`). The granularity `word`
+  adds `words`, `[{"word":…,"start":…,"end":…}]`, in which each Japanese or Chinese character is a word of its own; models
+  that give segment timestamps alone (`dots.scribe-mini`) refuse `word`. Where a model cannot time its text (Nemotron 3.5
+  Transcribe, or a truncated or out-of-bounds `dots.scribe-mini` output), speech.cpp's own `untimed` says why, and there are neither. Members the recognizers
   have no value for are left out.
 - Every answer carries `X-Speech-Stop`: `complete`, or `model_limit` when the model reached the most tokens it writes or
   a loop of them that its guardrail keeps once, with the text written up to there.
@@ -258,9 +260,9 @@ curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@meeting.wav -F respo
 - Without `chunking_strategy` the request is a 400 (`param` `chunking_strategy`). A server without a diarization model
   answers a 400 that says to give it one.
 
-A recognition model that tells who speaks itself, Nemotron 3.5 Transcribe, answers `diarized_json` without a
+A recognition model that tells who speaks itself (Nemotron 3.5 Transcribe, `dots.scribe-mini`) answers `diarized_json` without a
 diarization model, and refuses `chunking_strategy`. It recognizes the whole file, and each of its segments, cut where
-the speaker changes or a sentence ends, carries its speaker, labeled the same way, and that speaker alone in
+the speaker changes or a sentence ends (or each turn in `dots.scribe-mini`), carries its speaker, labeled the same way, and that speaker alone in
 `speakers`. Where it cannot time its text, `segments` is empty and `untimed` says why.
 
 ```sh

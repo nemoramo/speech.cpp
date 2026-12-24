@@ -73,6 +73,9 @@ std::string info_json(const speech_model_info & info) {
            ",\"architecture\":" + json_string(f.family->layout.architecture) + ",\"layout\":" + std::to_string(f.file->layout_version()) +
            ",\"task\":\"" + task_name(f.family->task) + "\",\"sample_rate\":" + std::to_string(f.sample_rate);
     if (synthesis) out += std::string(",\"incremental\":") + (d.incremental ? "true" : "false");
+    if (f.family->task == SPEECH_TASK_RECOGNITION && f.spec(SPEECH_OPT_TIMESTAMPS)) {
+        out += std::string(",\"token_timestamps\":") + (d.segment_only_timestamps ? "false" : "true");
+    }
     out += ",\"languages\":" + string_array(f.languages.size(), [&](size_t i) { return f.languages[i]; });
     if (synthesis) {
         out += ",\"voices\":[";
@@ -234,6 +237,10 @@ int speech_model_info_sample_rate(const speech_model_info * info) {
 
 int speech_model_info_incremental(const speech_model_info * info) {
     return info && info->file->described.incremental ? 1 : 0;
+}
+
+int speech_model_info_token_timestamps(const speech_model_info * info) {
+    return info && info->file->spec(SPEECH_OPT_TIMESTAMPS) && !info->file->described.segment_only_timestamps ? 1 : 0;
 }
 
 size_t speech_model_info_language_count(const speech_model_info * info) {

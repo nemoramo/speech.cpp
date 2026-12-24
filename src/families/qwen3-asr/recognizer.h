@@ -24,6 +24,15 @@ struct RecognitionRequest {
     std::optional<size_t> language;
     /** The text the recognition is likely to write, whose tokens the decoding checks a few at a time, or none. */
     std::string draft;
+    /** Optional TM2S schema enforcement and transcript repetition control. */
+    Decoding decoding = Decoding::Greedy;
+    /** Optional speaker-count upper bound (0..99) forced as a TM2S JSON prefix, or none to predict it. */
+    std::optional<int> speaker_count;
+    /** When true with speaker_count set, also restrict emitted speaker IDs to [0, speaker_count). */
+    bool clamp_speakers = false;
+    /** Original pre-resampling sample count and rate, when known, for exact recording duration bounds. */
+    std::optional<size_t> source_samples;
+    std::optional<int> source_sample_rate;
 };
 
 /**
@@ -103,7 +112,8 @@ private:
      * `progress` stopped it.
      */
     std::optional<Parsed> recognize_part(const std::vector<float> & part, const PromptIds & prompt, std::optional<size_t> forced,
-                                         const std::function<bool(double)> & progress, Draft * draft, PartReport & report);
+                                         const std::function<bool(double)> & progress, Draft * draft, Decoding decoding,
+                                         const std::vector<int32_t> & prefix, const Tm2sOptions & tm2s_opts, PartReport & report);
 
     ModelFile model_;
     Frontend frontend_;

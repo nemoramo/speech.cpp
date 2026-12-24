@@ -57,6 +57,9 @@ public:
      */
     std::vector<int32_t> encode(const std::string & text) const;
 
+    /** Raw bytes of one token before joining split UTF-8 characters, or empty for a missing id. */
+    std::string piece(int32_t id) const;
+
     /**
      * The text of `ids` as the ByteLevel decoder of tokenizer.json gives it, special tokens included: each token's
      * characters turned back into the bytes they stand for, or the token's own UTF-8 when one of its characters stands

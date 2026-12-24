@@ -5,38 +5,11 @@
 
 #include "failure.h"
 #include "json.h"
+#include "text-join.h"
 #include "unicode.h"
 #include "utf8.h"
 
 namespace {
-
-/** The code point that begins `s` (or ends it, with `last`), or nothing for an empty or ill-formed one. */
-std::optional<uint32_t> code_point(const std::string & s, bool last) {
-    if (s.empty()) return std::nullopt;
-    size_t at = 0, n = s.size();
-    if (last) {
-        at = n - 1;
-        while (at > 0 && ((unsigned char) s[at] & 0xC0) == 0x80) at--;
-        n -= at;
-    } else {
-        const unsigned char lead = (unsigned char) s[0];
-        n = lead < 0x80 ? 1 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
-    }
-    const auto decoded = decode_utf8(s.substr(at, n));
-    if (!decoded || decoded->size() != 1) return std::nullopt;
-    return (*decoded)[0];
-}
-
-/**
- * Whether `cp` belongs to a script written without spaces between words, between whose texts a join adds none: Han,
- * Hiragana and Katakana with their blocks of radicals, symbols, punctuation and full-width forms. Thai and the other
- * scripts that leave out spaces between words put one between phrases, where a pause cuts a region.
- */
-bool unspaced(uint32_t cp) {
-    return (cp >= 0x2E80 && cp <= 0x2FDF) || (cp >= 0x3000 && cp <= 0x30FF) || (cp >= 0x31F0 && cp <= 0x33FF) ||
-           (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0xF900 && cp <= 0xFAFF) ||
-           (cp >= 0xFF00 && cp <= 0xFFEF) || (cp >= 0x1AFF0 && cp <= 0x1B16F) || (cp >= 0x20000 && cp <= 0x323AF);
-}
 
 /** Whether `cp` is a mark that ends a sentence or a phrase: . , ; : ? ! … and their Japanese, Chinese and full-width forms. */
 bool closing_mark(uint32_t cp) {
@@ -47,13 +20,6 @@ bool closing_mark(uint32_t cp) {
         default:
             return false;
     }
-}
-
-/** The text a join puts between `before` and `after`: a space, unless either is written without spaces or has one there. */
-std::string separator(const std::string & before, const std::string & after) {
-    const std::optional<uint32_t> a = code_point(before, true), b = code_point(after, false);
-    if (!a || !b || python_space(*a) || python_space(*b) || unspaced(*a) || unspaced(*b)) return "";
-    return " ";
 }
 
 std::vector<Timed> timed(const speech_result * result, bool segments, bool speakers) {
@@ -99,12 +65,12 @@ std::vector<Timed> words_of(const std::vector<Timed> & tokens) {
     for (const Timed & t : tokens) {
         // A token of no text, such as a transducer's lone word boundary, belongs to no word.
         if (t.text.empty()) continue;
-        const std::optional<uint32_t> first = code_point(t.text, false);
-        const bool starts = out.empty() || (first && (python_space(*first) || unspaced(*first))) || (before && unspaced(*before));
+        const std::optional<uint32_t> first = boundary_code_point(t.text, false);
+        const bool starts = out.empty() || (first && (python_space(*first) || unspaced_script(*first))) || (before && unspaced_script(*before));
         if (starts) out.push_back({t.start, t.end, "", -1});
         out.back().end = t.end;
         out.back().text += t.text;
-        before = code_point(t.text, true);
+        before = boundary_code_point(t.text, true);
     }
     std::vector<Timed> words;
     for (Timed & w : out) {
@@ -128,7 +94,7 @@ void append_part(Transcript & whole, const Transcript & part, double offset) {
         whole.tokens.clear();
     }
     if (part.text.empty()) return;
-    const std::string space = separator(whole.text, part.text);
+    const std::string space = text_separator(whole.text, part.text);
     whole.text += space + part.text;
     if (whole.untimed) return;
     for (const auto & [items, into] : {std::make_pair(&part.segments, &whole.segments), std::make_pair(&part.tokens, &whole.tokens)}) {
@@ -149,15 +115,15 @@ std::string agreed_beginning(const std::string & earlier, const std::string & la
     }
     // Steps back over the code point before n while `drop` takes it.
     const auto back = [&](auto drop) {
-        while (n > 0 && drop(code_point(earlier.substr(0, n), true))) {
+        while (n > 0 && drop(boundary_code_point(earlier.substr(0, n), true))) {
             n--;
             while (n > 0 && ((unsigned char) earlier[n] & 0xC0) == 0x80) n--;
         }
     };
-    const auto in_word = [](std::optional<uint32_t> cp) { return cp && !python_space(*cp) && !unspaced(*cp); };
+    const auto in_word = [](std::optional<uint32_t> cp) { return cp && !python_space(*cp) && !unspaced_script(*cp); };
     const bool ends_here = n == later.size();
-    if (in_word(code_point(earlier.substr(0, n), true)) &&
-        (in_word(code_point(earlier.substr(n), false)) || in_word(code_point(later.substr(n), false)))) {
+    if (in_word(boundary_code_point(earlier.substr(0, n), true)) &&
+        (in_word(boundary_code_point(earlier.substr(n), false)) || in_word(boundary_code_point(later.substr(n), false)))) {
         back(in_word);
     }
     // The end of the later reading is the end of its audio, which closes whatever was said last, and two readings that

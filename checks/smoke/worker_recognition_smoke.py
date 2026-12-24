@@ -83,7 +83,11 @@ def check_times(m, speakers=False):
     if "untimed" in m:
         assert m["text"] and m.get("segments", []) == [] and m.get("tokens", []) == [], short(m)
         return
-    for key in ("segments", "tokens") if timed else ():
+    token_times = info.get("token_timestamps", True)
+    keys = ("segments", "tokens") if (timed and token_times) else (("segments",) if (timed or speakers) else ())
+    if timed and not token_times:
+        assert m.get("tokens", []) == [], ("tokens", short(m))
+    for key in keys:
         items = m[key]
         assert "".join(s["text"] for s in items) == m["text"], (key, short(m))
         assert all(0 <= s["start"] <= s["end"] for s in items), (key, short(m))

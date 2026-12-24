@@ -467,6 +467,11 @@ else:
         segments = granular["segments"]
         assert [s["id"] for s in segments] == list(range(len(segments))) and "".join(s["text"] for s in segments) == want, segments
         assert all(set(s) == {"id", "start", "end", "text"} and 0 <= s["start"] <= s["end"] for s in segments), segments
+        if not info.get("token_timestamps", True):
+            expect_error(transcribe(words_form, [("file", name + ".wav", wav)]), 400, "unsupported_value", "timestamp_granularities[]",
+                         f"{name}: word granularity on a segment-only model")
+            print(f"{name}: json, text and verbose_json give the expected text and stop, with {len(segments)} segments and word granularity refused")
+            continue
         # The word granularity alone gives the words without the segments, and both give both.
         status, _, body = transcribe(words_form, [("file", name + ".wav", wav)])
         worded = json.loads(body)

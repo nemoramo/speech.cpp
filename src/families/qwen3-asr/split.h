@@ -22,6 +22,9 @@ class Splitter {
 public:
     explicit Splitter(const ModelFile & m);
 
+    /** The largest recording that stays in one part, in samples. */
+    int64_t max_samples() const { return max_samples_; }
+
     /**
      * The bounds of the parts of `samples`, the audio as qwen-asr's normalization leaves it: the first part's start, 0,
      * each cut, and the end, so that part i is [bounds[i], bounds[i + 1]).
